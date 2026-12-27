@@ -2,6 +2,7 @@ Não lançado
 ------
 #### Alterações
 * Documentação em português (`@moduledoc`, `@doc`, `@spec`) e README reescrito, com as limitações conhecidas da fila de tarefas
+* Skill do Claude em `skills/skeleton-service-lib`, incluída no pacote
 * Configuração de `mix docs`
 * `config/config.exs` usa `import Config`
 * Dependências do `mix.lock` atualizadas para compilar no Elixir 1.20

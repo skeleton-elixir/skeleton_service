@@ -184,6 +184,23 @@ anteriores. Os nomes das etapas não podem repetir os campos da struct.
   tarefas.
 * A fila fica em memória: não há persistência nem novas tentativas.
 
+## Skill para o Claude
+
+A biblioteca traz uma skill do Claude Code com instalação, API, exemplos, testes
+e solução de problemas em `skills/skeleton-service-lib`. Na raiz da sua
+aplicação, depois de `mix deps.get`:
+
+```sh
+mkdir -p .claude/skills
+# link simbólico: acompanha as atualizações da dependência
+ln -s ../../deps/skeleton_service/skills/skeleton-service-lib .claude/skills/skeleton-service-lib
+# ou, se preferir, uma cópia (refaça a cada atualização)
+cp -R deps/skeleton_service/skills/skeleton-service-lib .claude/skills/
+```
+
+Use uma das duas opções. A skill vem na dependência por `github:`; a versão 3.1.0
+do Hex não a inclui.
+
 ## Desenvolvimento
 
 É necessário um PostgreSQL local. A conexão pode ser ajustada com
