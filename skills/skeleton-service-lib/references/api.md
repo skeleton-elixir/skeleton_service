@@ -1,99 +1,102 @@
-# Referência da API
+[English](api.md) | [Português (Brasil)](api.pt-BR.md)
+
+# API reference
 
 ## `use Skeleton.Service, opts`
 
-| Opção | Padrão | Descrição |
+| Option | Default | Description |
 | --- | --- | --- |
-| `:repo` | `config :skeleton_service, :repo` | Repositório usado em `commit_transaction` |
+| `:repo` | `config :skeleton_service, :repo` | Repository used by `commit_transaction` |
 
-Sem repositório em nenhum dos dois lugares, a compilação falha com
-`RuntimeError: Repo required`. O valor é fixado na compilação: depois de mudar a
-configuração, rode `mix compile --force`.
+With no repository in either place, compilation fails with
+`RuntimeError: Repo required`. The value is fixed at compile time: after changing
+the configuration, run `mix compile --force`.
 
 ```elixir
 use Skeleton.Service
 use Skeleton.Service, repo: App.ReportingRepo
 ```
 
-A macro define no módulo (todas públicas): `begin_transaction/1`, `run/3`,
-`run/2`, `enqueue/2`, `commit_transaction/1`, `commit_transaction/2` e
-`return/2`, além dos atributos `@module` e `@repo`.
+The macro defines in the module (all public): `begin_transaction/1`, `run/3`,
+`run/2`, `enqueue/2`, `commit_transaction/1`, `commit_transaction/2` and
+`return/2`, plus the `@module` and `@repo` attributes.
 
-A biblioteca não define behaviour nem callbacks.
+The library defines no behaviour and no callbacks.
 
-## Funções do pipeline
+## Pipeline functions
 
 ### `begin_transaction(service)`
 
-Recebe a struct do serviço e devolve um `Ecto.Multi`. Cada campo vira uma etapa
-que devolve o próprio valor. Também cria a fila de tarefas do processo, se não
-existir. Nada toca o banco ainda. Só aceita structs.
+Takes the service struct and returns an `Ecto.Multi`. Each field becomes a step
+that returns its own value. It also creates the process task queue, if there is
+none. Nothing touches the database yet. It only accepts structs.
 
-### O mapa `service`
+### The `service` map
 
-É o que as funções recebem (não é a struct, então `%__MODULE__{}` não casa):
+It is what the functions receive (not the struct, so `%__MODULE__{}` does not
+match):
 
-- campos da struct;
-- resultado de cada etapa anterior, pelo nome;
-- `:queue_pid` e `:queue_started_here?` (internos, não altere).
+- the struct fields;
+- the result of each previous step, by name;
+- `:queue_pid` and `:queue_started_here?` (internal, do not change them).
 
-### `run(multi, nome, fun)`
+### `run(multi, name, fun)`
 
-Etapa **dentro** da transação. `fun.(service)` deve devolver `{:ok, valor}` ou
-`{:error, motivo}`; qualquer outro retorno levanta `RuntimeError`. `{:error, _}`
-desfaz a transação e pula o restante.
+A step **inside** the transaction. `fun.(service)` must return `{:ok, value}` or
+`{:error, reason}`; any other return raises `RuntimeError`. `{:error, _}` rolls
+the transaction back and skips the rest.
 
 ### `commit_transaction(multi, opts \\ [])`
 
-Executa `repo.transaction(multi, opts)`. `opts` vai direto para o Ecto
-(`timeout: 30_000`, por exemplo). Devolve `{:ok, service}` ou
-`{:error, etapa, valor, mudancas}`.
+Runs `repo.transaction(multi, opts)`. `opts` goes straight to Ecto
+(`timeout: 30_000`, for example). Returns `{:ok, service}` or
+`{:error, step, value, changes}`.
 
-### `run(resultado, fun)`
+### `run(result, fun)`
 
-Roda `fun.(service)` imediatamente se o resultado for `{:ok, service}`. O retorno
-é **ignorado**, inclusive `{:error, _}`. Em caso de erro, `fun` não é chamada.
-Exceções sobem para o chamador, com a transação já confirmada.
+Runs `fun.(service)` right away if the result is `{:ok, service}`. The return
+value is **ignored**, including `{:error, _}`. On error, `fun` is not called.
+Exceptions reach the caller, with the transaction already committed.
 
-### `enqueue(resultado, fun)`
+### `enqueue(result, fun)`
 
-Guarda `{fun, service}` se o resultado for sucesso. As funções rodam no
-`return/2` do serviço mais externo, no mesmo processo, em ordem de
-enfileiramento. Retornos são ignorados. Não é assíncrono nem persistente. Só
-pode ser usado depois de `commit_transaction`.
+Stores `{fun, service}` if the result is a success. The functions run in the
+`return/2` of the outermost service, in the same process, in the order they were
+enqueued. Return values are ignored. It is neither asynchronous nor persistent.
+It can only be used after `commit_transaction`.
 
-### `return(resultado, nome)`
+### `return(result, name)`
 
-| Entrada | Saída | Fila (se este serviço a criou) |
+| Input | Output | Queue (if this service created it) |
 | --- | --- | --- |
-| sucesso | `{:ok, service[nome]}` (`nil` se a chave não existir) | executada e encerrada |
-| erro | `{:error, valor_da_etapa}` | descartada e encerrada |
+| success | `{:ok, service[name]}` (`nil` if the key does not exist) | run and stopped |
+| error | `{:error, step_value}` | discarded and stopped |
 
-## `Skeleton.Service` (funções do módulo)
+## `Skeleton.Service` (module functions)
 
-`begin_transaction/2`, `run/3`, `run/2`, `enqueue/2`, `commit_transaction/3` e
-`return/2` são públicas e usadas pelas funções injetadas. Nos serviços, prefira
-as injetadas. `commit_transaction/3` recebe `(multi, repo, opts)`.
+`begin_transaction/2`, `run/3`, `run/2`, `enqueue/2`, `commit_transaction/3` and
+`return/2` are public and used by the injected functions. In services, prefer the
+injected ones. `commit_transaction/3` takes `(multi, repo, opts)`.
 
-Tipos: `Skeleton.Service.service/0` (mapa) e
-`Skeleton.Service.transaction_result/0` (disponíveis a partir da documentação
-adicionada após a 3.1.0 do Hex).
+Types: `Skeleton.Service.service/0` (map) and
+`Skeleton.Service.transaction_result/0` (available from the documentation added
+after the 3.1.0 release on Hex).
 
 ## `Skeleton.Service.Config`
 
-- `repo/0`: repositório configurado ou `nil`.
+- `repo/0`: configured repository or `nil`.
 - `config(key, default \\ nil)`: `Application.get_env(:skeleton_service, key, default)`.
 
 ## `Skeleton.Service.TaskQueue`
 
-Uso interno: um `Agent` por processo, registrado em `:global`.
+Internal use: one `Agent` per process, registered in `:global`.
 
-| Função | Efeito |
+| Function | Effect |
 | --- | --- |
-| `start_link/0` | Cria a fila do processo (`{:error, {:already_started, pid}}` se existir) |
-| `enqueue(fun, mapa)` | Acrescenta ao fim |
-| `tasks/0` | Lista `[{fun, mapa}]` |
-| `perform/0` | Executa em ordem e encerra |
-| `stop/0` | Encerra descartando |
+| `start_link/0` | Creates the process queue (`{:error, {:already_started, pid}}` if it exists) |
+| `enqueue(fun, map)` | Appends to the end |
+| `tasks/0` | Lists `[{fun, map}]` |
+| `perform/0` | Runs in order and stops |
+| `stop/0` | Stops, discarding the tasks |
 
-Todas, exceto `start_link/0`, exigem a fila criada.
+All of them except `start_link/0` require the queue to exist.

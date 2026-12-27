@@ -1,53 +1,53 @@
 defmodule Skeleton.Service.TaskQueue do
   @moduledoc """
-  Fila em memória das tarefas adiadas de um serviço.
+  In-memory queue of the deferred tasks of a service.
 
-  É um `Agent` por processo chamador, registrado em `:global` e ligado
-  (`link`) a ele. As funções deste módulo sempre agem sobre a fila do processo
-  atual. É usado internamente por `Skeleton.Service`; em um serviço, prefira
+  It is one `Agent` per calling process, registered in `:global` and linked to
+  it. The functions of this module always act on the queue of the current
+  process. It is used internally by `Skeleton.Service`; in a service, prefer
   `Skeleton.Service.enqueue/2`.
 
       {:ok, _pid} = Skeleton.Service.TaskQueue.start_link()
       :ok = Skeleton.Service.TaskQueue.enqueue(&IO.inspect/1, %{id: 1})
       :ok = Skeleton.Service.TaskQueue.perform()
-      # imprime %{id: 1} e encerra a fila
+      # prints %{id: 1} and stops the queue
   """
 
   use Agent
 
   @doc """
-  Cria a fila do processo atual.
+  Creates the queue of the current process.
 
-  Devolve `{:error, {:already_started, pid}}` se ela já existir.
+  Returns `{:error, {:already_started, pid}}` if it already exists.
   """
   @spec start_link() :: {:ok, pid()} | {:error, any()}
   def start_link() do
     Agent.start_link(fn -> [] end, name: name())
   end
 
-  @doc "Encerra a fila, descartando as tarefas. Ela precisa existir."
+  @doc "Stops the queue, discarding the tasks. The queue must exist."
   @spec stop() :: :ok
   def stop do
     Agent.stop(name())
   end
 
-  @doc "Acrescenta `{fun, service}` ao fim da fila, que precisa existir."
+  @doc "Appends `{fun, service}` to the end of the queue, which must exist."
   @spec enqueue((map() -> term()), map()) :: :ok
   def enqueue(fun, service) do
     Agent.update(name(), &(&1 ++ [{fun, service}]))
   end
 
-  @doc "Lista as tarefas pendentes, na ordem de execução."
+  @doc "Lists the pending tasks, in execution order."
   @spec tasks() :: [{(map() -> term()), map()}]
   def tasks() do
     Agent.get(name(), & &1)
   end
 
   @doc """
-  Executa `fun.(service)` para cada tarefa, em ordem, e encerra a fila.
+  Runs `fun.(service)` for each task, in order, and stops the queue.
 
-  Tarefas enfileiradas durante a execução não são executadas. Se uma tarefa
-  levantar exceção, as seguintes não rodam e a fila continua ativa.
+  Tasks enqueued during the execution are not run. If a task raises an exception,
+  the following ones do not run and the queue stays alive.
   """
   @spec perform() :: :ok
   def perform() do
@@ -58,8 +58,8 @@ defmodule Skeleton.Service.TaskQueue do
     stop()
   end
 
-  # Um nome por processo chamador, o que permite a serviços aninhados
-  # encontrarem a fila criada pelo serviço externo.
+  # One name per calling process, which lets nested services find the queue
+  # created by the outer service.
   defp name() do
     {:global, "task_queue_for_#{inspect(self())}"}
   end

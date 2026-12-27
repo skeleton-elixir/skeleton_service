@@ -1,15 +1,15 @@
 defmodule Skeleton.Service.Config do
   @moduledoc """
-  Leitura da configuração da aplicação `:skeleton_service`.
+  Reads the configuration of the `:skeleton_service` application.
 
       # config/config.exs
       config :skeleton_service, repo: App.Repo
   """
 
   @doc """
-  Repositório padrão configurado, ou `nil`.
+  Configured default repository, or `nil`.
 
-  `use Skeleton.Service` o consulta quando a opção `:repo` não é informada.
+  `use Skeleton.Service` looks it up when the `:repo` option is not given.
 
       Skeleton.Service.Config.repo()
       #=> App.Repo
@@ -18,10 +18,10 @@ defmodule Skeleton.Service.Config do
   def repo, do: config(:repo)
 
   @doc """
-  Valor de `key` na configuração de `:skeleton_service`, ou `default`.
+  Value of `key` in the `:skeleton_service` configuration, or `default`.
 
-      Skeleton.Service.Config.config(:chave_inexistente, :padrao)
-      #=> :padrao
+      Skeleton.Service.Config.config(:missing_key, :fallback)
+      #=> :fallback
   """
   @spec config(atom(), term()) :: term()
   def config(key, default \\ nil) do

@@ -1,51 +1,53 @@
-# Erros comuns e limitações
+[English](troubleshooting.md) | [Português (Brasil)](troubleshooting.pt-BR.md)
 
-## Mensagens de erro
+# Common errors and limitations
 
-| Sintoma | Causa | Solução |
+## Error messages
+
+| Symptom | Cause | Fix |
 | --- | --- | --- |
-| `Repo required` na compilação | Sem `:repo` no `use` nem na config | `config :skeleton_service, repo: App.Repo` em `config.exs` |
-| Repositório antigo após mudar a config | Valor lido na compilação | `mix compile --force` |
-| `:user is already a member of the Ecto.Multi` | Etapa com o nome de um campo ou de outra etapa | Renomeie a etapa |
-| `expected Ecto.Multi callback named ... to return either {:ok, value} or {:error, value}` | Etapa de `run/3` devolveu outra coisa | Envolva em `{:ok, _}` |
-| `operation :rollback is rolling back unexpectedly` | Serviço interno falhou e a etapa externa devolveu `{:ok, _}` | Propague o `{:error, _}` |
-| `FunctionClauseError` em `run/2`, `enqueue/2` ou `return/2` com `{:error, :rollback}` ou `{:error, x}` | Resultado que não veio de `commit_transaction` | Passe o resultado de `commit_transaction` adiante sem transformá-lo |
-| `no function clause matching` ao casar `%__MODULE__{}` na etapa | A etapa recebe um mapa | Use `defp etapa(service)` |
-| Erro ignorado em `run/2` | O retorno de `run/2` é descartado | Faça o que pode falhar em `run/3` |
-| Tarefas não executam, sem erro | Fila vazada no processo (ver abaixo) ou `return/2` ausente | Termine com `return/2`; evite exceções |
+| `Repo required` at compile time | No `:repo` in `use` nor in the config | `config :skeleton_service, repo: App.Repo` in `config.exs` |
+| Old repository after changing the config | Value read at compile time | `mix compile --force` |
+| `:user is already a member of the Ecto.Multi` | Step named after a field or another step | Rename the step |
+| `expected Ecto.Multi callback named ... to return either {:ok, value} or {:error, value}` | A `run/3` step returned something else | Wrap it in `{:ok, _}` |
+| `operation :rollback is rolling back unexpectedly` | The inner service failed and the outer step returned `{:ok, _}` | Propagate the `{:error, _}` |
+| `FunctionClauseError` in `run/2`, `enqueue/2` or `return/2` with `{:error, :rollback}` or `{:error, x}` | A result that did not come from `commit_transaction` | Pass the `commit_transaction` result along without transforming it |
+| `no function clause matching` when matching `%__MODULE__{}` in a step | The step receives a map | Use `defp step(service)` |
+| Error ignored in `run/2` | The return value of `run/2` is discarded | Do what can fail in `run/3` |
+| Tasks do not run, with no error | Queue leaked in the process (see below) or missing `return/2` | End with `return/2`; avoid exceptions |
 
-## Limitações conhecidas (3.1.0)
+## Known limitations (3.1.0)
 
-1. **Fila vaza após exceção.** Exceção em etapa, `run/2` ou tarefa não encerra a
-   fila. Se o processo sobreviver (`rescue`, processo de longa duração como
-   GenServer ou LiveView com captura), os próximos serviços se consideram
-   aninhados e suas tarefas **nunca rodam**. Contorno, somente no código que
-   captura a exceção do serviço mais externo:
+1. **The queue leaks after an exception.** An exception in a step, `run/2` or task
+   does not stop the queue. If the process survives (`rescue`, a long-running
+   process such as a GenServer or a LiveView that catches it), the next services
+   consider themselves nested and their tasks **never run**. Workaround, only in
+   the code that catches the exception of the outermost service:
 
    ```elixir
    try do
      UserRegister.perform(service)
    rescue
      error ->
-       # só quando este for o serviço mais externo do processo
+       # only when this is the outermost service of the process
        Skeleton.Service.TaskQueue.stop()
        reraise error, __STACKTRACE__
    end
    ```
 
-   `stop/0` falha se a fila não existir (exceção antes de `begin_transaction`).
+   `stop/0` fails if the queue does not exist (exception before
+   `begin_transaction`).
 
-2. **Serviço chamado dentro de uma tarefa enfileirada** não executa as próprias
-   tarefas.
+2. **A service called inside an enqueued task** does not run its own tasks.
 
-3. **Serviço dentro de `Repo.transaction/1`.** As tarefas rodam no `return/2`,
-   antes do commit externo, mesmo que depois haja rollback. Se o serviço falhar
-   ali dentro, `Repo.transaction/1` devolve `{:error, :rollback}`.
+3. **A service inside `Repo.transaction/1`.** The tasks run in `return/2`, before
+   the outer commit, even if there is a rollback afterwards. If the service fails
+   in there, `Repo.transaction/1` returns `{:error, :rollback}`.
 
-4. **`run/2` de serviço aninhado** roda antes do commit do serviço externo.
+4. **The `run/2` of a nested service** runs before the outer service commits.
 
-5. **Fila em memória.** Sem persistência, repetição ou execução assíncrona. Para
-   garantias de entrega, grave um job (Oban, por exemplo) em uma etapa `run/3`.
+5. **In-memory queue.** No persistence, retries or asynchronous execution. For
+   delivery guarantees, write a job (Oban, for example) in a `run/3` step.
 
-6. **`:global` em cluster** (risco deduzido do código, não reproduzido): o nome
-   da fila usa `inspect(self())`, que pode coincidir entre nós.
+6. **`:global` in a cluster** (risk inferred from the code, not reproduced): the
+   queue name uses `inspect(self())`, which can be the same across nodes.

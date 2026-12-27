@@ -1,10 +1,10 @@
 defmodule Skeleton.Service do
   @moduledoc """
-  Base para escrever serviços: ações da aplicação (criar uma conta, atualizar um
-  perfil etc.) executadas como um pipeline sobre `Ecto.Multi`.
+  Base for writing services: actions of the application (creating an account,
+  updating a profile, etc.) executed as a pipeline on top of `Ecto.Multi`.
 
-  Um serviço é um módulo com uma struct (a entrada) e uma função que encadeia
-  etapas. O nome `perform/1` é uma convenção, não uma exigência da biblioteca.
+  A service is a module with a struct (the input) and a function that chains
+  steps. The name `perform/1` is a convention, not a requirement of the library.
 
       defmodule App.Accounts.UserCreate do
         use Skeleton.Service, repo: App.Repo
@@ -35,75 +35,74 @@ defmodule Skeleton.Service do
 
         defp create_user(service), do: App.Repo.insert(service.changeset)
 
-        defp log_creation(service), do: IO.puts("Criado: " <> service.user.email)
+        defp log_creation(service), do: IO.puts("Created: " <> service.user.email)
 
-        defp send_welcome(service), do: IO.puts("Bem-vindo, " <> service.user.name)
+        defp send_welcome(service), do: IO.puts("Welcome, " <> service.user.name)
       end
 
-  ## O mapa `service`
+  ## The `service` map
 
-  As funções das etapas não recebem a struct, e sim um **mapa** com:
+  Step functions do not receive the struct but a **map** with:
 
-    * cada campo da struct (por exemplo, `service.params`);
-    * o resultado de cada etapa anterior, sob o nome da etapa (`service.user`);
-    * `:queue_pid` e `:queue_started_here?`, usados internamente pela fila.
+    * each struct field (for example, `service.params`);
+    * the result of each previous step, under the step name (`service.user`);
+    * `:queue_pid` and `:queue_started_here?`, used internally by the queue.
 
-  Os nomes precisam ser únicos: uma etapa com o mesmo nome de um campo da struct,
-  de outra etapa ou de uma das chaves internas faz o `Ecto.Multi` levantar erro.
+  Names must be unique: a step with the same name as a struct field, another step
+  or one of the internal keys makes `Ecto.Multi` raise an error.
 
-  ## Dentro e fora da transação
+  ## Inside and outside the transaction
 
-    * `run/3` adiciona uma etapa que roda **dentro** da transação.
-    * `commit_transaction/3` executa a transação.
-    * `run/2` roda **imediatamente** depois da transação, apenas em caso de sucesso.
-    * `enqueue/2` adia a função para o `return/2` do serviço mais externo do
-      processo, apenas em caso de sucesso.
+    * `run/3` adds a step that runs **inside** the transaction.
+    * `commit_transaction/3` executes the transaction.
+    * `run/2` runs **immediately** after the transaction, only on success.
+    * `enqueue/2` defers the function to the `return/2` of the outermost service
+      of the process, only on success.
 
-  ## Serviços aninhados
+  ## Nested services
 
-  Um serviço pode chamar outro. A fila de tarefas é uma só por processo e quem a
-  criou (o serviço mais externo) é quem a executa ou descarta.
+  A service can call another one. There is a single task queue per process, and
+  whoever created it (the outermost service) is the one that runs or discards it.
 
-    * O `run/2` do serviço interno roda na hora, ou seja, **antes** do commit do
-      serviço externo se a chamada estiver dentro de uma etapa dele. Para efeitos
-      colaterais que dependem do commit, use `enqueue/2`.
-    * Se a etapa externa chamar um serviço interno, **propague o erro** dele
-      (`{:error, motivo}`). Se o interno falhar e a etapa externa devolver
-      `{:ok, _}`, o Ecto levanta `RuntimeError` (rollback inesperado).
+    * The `run/2` of the inner service runs right away, that is, **before** the
+      outer service commits if the call is inside one of its steps. For side
+      effects that depend on the commit, use `enqueue/2`.
+    * If the outer step calls an inner service, **propagate its error**
+      (`{:error, reason}`). If the inner one fails and the outer step returns
+      `{:ok, _}`, Ecto raises `RuntimeError` (unexpected rollback).
 
-  ## Limitações conhecidas
+  ## Known limitations
 
-    * Se uma exceção interromper o pipeline (em uma etapa, em `run/2` ou em uma
-      tarefa enfileirada), a fila do processo não é encerrada. Enquanto o processo
-      viver, os próximos serviços nele acumulam tarefas que **nunca são
-      executadas**.
-    * Um serviço chamado **de dentro de uma tarefa enfileirada** não tem as suas
-      próprias tarefas executadas.
+    * If an exception interrupts the pipeline (in a step, in `run/2` or in an
+      enqueued task), the process queue is not stopped. While the process lives,
+      the next services in it accumulate tasks that are **never executed**.
+    * A service called **from inside an enqueued task** does not get its own
+      tasks executed.
   """
 
   alias Skeleton.Service.TaskQueue
   alias Ecto.Multi
 
-  @typedoc "Mapa acumulado entre as etapas: campos da struct mais resultados."
+  @typedoc "Map accumulated across the steps: struct fields plus results."
   @type service :: map()
 
-  @typedoc "Resultado de `commit_transaction/3`."
+  @typedoc "Result of `commit_transaction/3`."
   @type transaction_result :: {:ok, service()} | {:error, term(), term(), service()}
 
   @doc """
-  Injeta no módulo as funções do pipeline, já ligadas ao repositório.
+  Injects the pipeline functions into the module, already bound to the repository.
 
-  Funções definidas no módulo que faz `use`: `begin_transaction/1`, `run/3`,
-  `run/2`, `enqueue/2`, `commit_transaction/1,2` e `return/2`.
+  Functions defined in the module that calls `use`: `begin_transaction/1`,
+  `run/3`, `run/2`, `enqueue/2`, `commit_transaction/1,2` and `return/2`.
 
-  ## Opções
+  ## Options
 
-    * `:repo` - repositório Ecto usado em `commit_transaction/2`. Se omitido, usa
-      `config :skeleton_service, repo: App.Repo`. Sem nenhum dos dois, a
-      compilação falha com `"Repo required"`.
+    * `:repo` - Ecto repository used by `commit_transaction/2`. If omitted, uses
+      `config :skeleton_service, repo: App.Repo`. With neither of them,
+      compilation fails with `"Repo required"`.
 
-  O repositório é lido na **compilação**: ao mudar a configuração, recompile os
-  serviços.
+  The repository is read at **compile time**: when you change the configuration,
+  recompile the services.
 
       use Skeleton.Service
       use Skeleton.Service, repo: App.OtherRepo
@@ -129,13 +128,13 @@ defmodule Skeleton.Service do
   end
 
   @doc """
-  Inicia o pipeline: transforma a struct do serviço em um `Ecto.Multi`.
+  Starts the pipeline: turns the service struct into an `Ecto.Multi`.
 
-  Cada campo da struct vira uma etapa do `Multi` que apenas devolve o seu valor,
-  e a fila de tarefas do processo é criada se ainda não existir. Nada é executado
-  no banco até `commit_transaction/3`.
+  Each struct field becomes a `Multi` step that just returns its value, and the
+  process task queue is created if it does not exist yet. Nothing runs on the
+  database until `commit_transaction/3`.
 
-  No módulo do serviço, chame `begin_transaction(service)`.
+  In the service module, call `begin_transaction(service)`.
   """
   @spec begin_transaction(struct(), module()) :: Multi.t()
   def begin_transaction(service, _module) do
@@ -151,11 +150,11 @@ defmodule Skeleton.Service do
   end
 
   @doc """
-  Adiciona ao `Multi` uma etapa que roda dentro da transação.
+  Adds to the `Multi` a step that runs inside the transaction.
 
-  `fun` recebe o mapa `t:service/0` e deve devolver `{:ok, valor}` ou
-  `{:error, motivo}`. O valor fica disponível em `service[name]` nas etapas
-  seguintes; um erro desfaz a transação e interrompe as demais etapas.
+  `fun` receives the `t:service/0` map and must return `{:ok, value}` or
+  `{:error, reason}`. The value is available as `service[name]` in the following
+  steps; an error rolls the transaction back and stops the remaining steps.
 
       multi
       |> run(:user, fn service -> App.Repo.insert(service.changeset) end)
@@ -168,11 +167,12 @@ defmodule Skeleton.Service do
   end
 
   @doc """
-  Executa `fun` logo após a transação, se ela teve sucesso.
+  Runs `fun` right after the transaction, if it succeeded.
 
-  O retorno de `fun` é **ignorado**: o resultado segue inalterado no pipeline,
-  mesmo que `fun` devolva `{:error, _}`. Em caso de erro na transação, `fun` não
-  é chamada. Exceções não são capturadas (e a transação já foi confirmada).
+  The return value of `fun` is **ignored**: the result goes on unchanged in the
+  pipeline, even if `fun` returns `{:error, _}`. If the transaction failed, `fun`
+  is not called. Exceptions are not caught (and the transaction has already been
+  committed).
 
       result
       |> run(fn service -> IO.inspect(service.user) end)
@@ -186,18 +186,19 @@ defmodule Skeleton.Service do
   end
 
   @doc """
-  Adia a execução de `fun` para o `return/2` do serviço mais externo.
+  Defers the execution of `fun` to the `return/2` of the outermost service.
 
-  Use depois de `commit_transaction/3` para efeitos que só devem acontecer se
-  tudo deu certo (enviar e-mail, publicar evento etc.). As tarefas rodam no mesmo
-  processo, em ordem de enfileiramento, e recebem o mapa `service` do serviço que
-  as enfileirou. O retorno delas é ignorado. Se o serviço externo falhar, são
-  descartadas. Não é uma fila persistente nem assíncrona.
+  Use it after `commit_transaction/3` for effects that must only happen if
+  everything went well (sending an email, publishing an event, etc.). The tasks
+  run in the same process, in the order they were enqueued, and receive the
+  `service` map of the service that enqueued them. Their return value is ignored.
+  If the outer service fails, they are discarded. This is not a persistent or
+  asynchronous queue.
 
       result
       |> enqueue(fn service -> App.Mailer.welcome(service.user) end)
 
-  Veja as limitações em `Skeleton.Service`.
+  See the limitations in `Skeleton.Service`.
   """
   @spec enqueue(transaction_result(), (service() -> term())) :: transaction_result()
   def enqueue({:ok, service}, fun) do
@@ -208,10 +209,10 @@ defmodule Skeleton.Service do
   def enqueue({:error, _, _, _} = error, _fun), do: error
 
   @doc """
-  Executa o `Multi` com `repo.transaction(multi, opts)`.
+  Executes the `Multi` with `repo.transaction(multi, opts)`.
 
-  `opts` são as opções do repositório, como `:timeout`. No módulo do serviço,
-  chame `commit_transaction(multi)` ou `commit_transaction(multi, timeout: 30_000)`.
+  `opts` are the repository options, such as `:timeout`. In the service module,
+  call `commit_transaction(multi)` or `commit_transaction(multi, timeout: 30_000)`.
   """
   @spec commit_transaction(Multi.t(), module(), keyword()) :: transaction_result()
   def commit_transaction(multi, repo, opts) do
@@ -219,17 +220,17 @@ defmodule Skeleton.Service do
   end
 
   @doc """
-  Encerra o pipeline e converte o resultado da transação.
+  Ends the pipeline and converts the transaction result.
 
-    * Sucesso: devolve `{:ok, service[resource_name]}` (`{:ok, nil}` se a chave
-      não existir). No serviço mais externo, antes disso executa as tarefas
-      enfileiradas.
-    * Erro: devolve `{:error, valor}`, com o valor devolvido pela etapa que
-      falhou (normalmente um `Ecto.Changeset`). No serviço mais externo, descarta
-      as tarefas enfileiradas.
+    * Success: returns `{:ok, service[resource_name]}` (`{:ok, nil}` if the key
+      does not exist). In the outermost service, it first runs the enqueued
+      tasks.
+    * Error: returns `{:error, value}`, with the value returned by the step that
+      failed (usually an `Ecto.Changeset`). In the outermost service, it discards
+      the enqueued tasks.
 
       return(result, :user)
-      #=> {:ok, %App.Accounts.User{}} ou {:error, %Ecto.Changeset{}}
+      #=> {:ok, %App.Accounts.User{}} or {:error, %Ecto.Changeset{}}
   """
   @spec return(transaction_result(), term()) :: {:ok, term()} | {:error, term()}
   def return({:error, _, changeset, service}, _resource_name) do
@@ -242,8 +243,8 @@ defmodule Skeleton.Service do
     {:ok, Map.get(service, resource_name)}
   end
 
-  # Se a fila do processo já existe, este é um serviço aninhado: ele enfileira
-  # nela, mas quem executa ou descarta é o serviço que a criou.
+  # If the process queue already exists, this is a nested service: it enqueues
+  # into it, but the service that created it is the one that runs or discards it.
   defp task_queue_start() do
     case TaskQueue.start_link() do
       {:ok, pid} -> {pid, true}

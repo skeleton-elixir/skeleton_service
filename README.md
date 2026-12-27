@@ -1,41 +1,43 @@
+[English](README.md) | [Português (Brasil)](README.pt-BR.md)
+
 # Skeleton Service
 
-O Skeleton Service é um facilitador para a criação de serviços na sua aplicação.
-Um serviço é uma ação ou evento que a aplicação executa: criar uma conta de
-usuário, atualizar um perfil, fazer login ou logout etc.
+Skeleton Service helps you write the services of your application.
+A service is an action or event that the application performs: creating a user
+account, updating a profile, logging in or out, and so on.
 
-Cada serviço é um pipeline sobre `Ecto.Multi`: as etapas de banco rodam em uma
-transação e os efeitos colaterais rodam depois dela.
+Each service is a pipeline on top of `Ecto.Multi`: the database steps run in a
+transaction and the side effects run after it.
 
 ```
 begin_transaction → run/3 ... → commit_transaction → run/2 · enqueue/2 → return
-                    └── dentro da transação ──┘      └─ só se deu certo ─┘
+                    └─ inside the transaction ─┘     └ only on success ┘
 ```
 
-## Instalação
+## Installation
 
 ```elixir
 # mix.exs
 def deps do
   [
     {:skeleton_service, "~> 3.1"}
-    # ou, direto da branch padrão:
+    # or, straight from the default branch:
     # {:skeleton_service, github: "skeleton-elixir/skeleton_service"}
   ]
 end
 ```
 
-A aplicação precisa de um repositório Ecto e do driver do banco (por exemplo,
+The application needs an Ecto repository and the database driver (for example,
 `postgrex`).
 
-## Configuração
+## Configuration
 
 ```elixir
 # config/config.exs
-config :skeleton_service, repo: App.Repo # repositório padrão
+config :skeleton_service, repo: App.Repo # default repository
 ```
 
-Opcionalmente, crie um módulo base com o que todos os serviços compartilham:
+Optionally, create a base module with what all your services share:
 
 ```elixir
 # lib/app/service.ex
@@ -53,14 +55,14 @@ defmodule App.Service do
     end
   end
 
-  # Etapas reutilizáveis
+  # Reusable steps
   def add_info(multi) do
     run(multi, :info, fn _service -> {:ok, "INFO"} end)
   end
 end
 ```
 
-## Criando serviços
+## Writing services
 
 ```elixir
 # lib/app/accounts/user_create.ex
@@ -103,7 +105,7 @@ end
 ```elixir
 # lib/app/accounts/user_update.ex
 defmodule App.Accounts.UserUpdate do
-  use App.Service, repo: App.Repo # sobrescreve o repositório padrão
+  use App.Service, repo: App.Repo # overrides the default repository
 
   @enforce_keys [:user, :params]
   defstruct user: nil, params: nil
@@ -130,7 +132,7 @@ defmodule App.Accounts.UserUpdate do
 end
 ```
 
-## Expondo pelo contexto
+## Exposing them through the context
 
 ```elixir
 # lib/app/accounts.ex
@@ -146,7 +148,7 @@ defmodule App.Accounts do
   end
 
   def send_user_confirmation_code(user) do
-    # envie o e-mail aqui
+    # send the email here
     {:ok, user}
   end
 end
@@ -154,57 +156,56 @@ end
 
 ```elixir
 {:ok, user} = App.Accounts.create_user(%{email: "email@example.com"})
-{:ok, user} = App.Accounts.update_user(user, %{name: "Novo nome"})
+{:ok, user} = App.Accounts.update_user(user, %{name: "New name"})
 {:error, changeset} = App.Accounts.create_user(%{})
 ```
 
-## Referência do pipeline
+## Pipeline reference
 
-| Função | Onde roda | O que faz |
+| Function | Where it runs | What it does |
 | --- | --- | --- |
-| `begin_transaction(service)` | antes | Converte a struct em `Ecto.Multi` |
-| `run(multi, nome, fun)` | na transação | `fun` devolve `{:ok, v}` ou `{:error, motivo}` |
-| `commit_transaction(multi, opts \\ [])` | transação | `repo.transaction(multi, opts)` |
-| `run(resultado, fun)` | após o commit | Executa na hora; o retorno é ignorado |
-| `enqueue(resultado, fun)` | no `return` externo | Adia a execução |
-| `return(resultado, nome)` | fim | `{:ok, service[nome]}` ou `{:error, valor}` |
+| `begin_transaction(service)` | before | Turns the struct into an `Ecto.Multi` |
+| `run(multi, name, fun)` | in the transaction | `fun` returns `{:ok, v}` or `{:error, reason}` |
+| `commit_transaction(multi, opts \\ [])` | transaction | `repo.transaction(multi, opts)` |
+| `run(result, fun)` | after the commit | Runs right away; the return value is ignored |
+| `enqueue(result, fun)` | in the outermost `return` | Defers the execution |
+| `return(result, name)` | end | `{:ok, service[name]}` or `{:error, value}` |
 
-As funções das etapas recebem um mapa com os campos da struct e os resultados
-anteriores. Os nomes das etapas não podem repetir os campos da struct.
+Step functions receive a map with the struct fields and the previous results.
+Step names cannot repeat the struct fields.
 
-## Cuidados e limitações
+## Caveats and limitations
 
-* Ao chamar um serviço dentro de uma etapa de outro, propague o erro. Ignorá-lo
-  faz o Ecto levantar `RuntimeError`.
-* O `run/2` de um serviço aninhado roda antes do commit do serviço externo. Use
-  `enqueue/2` para o que depende do commit.
-* Se uma exceção interromper o pipeline e o processo continuar vivo, os próximos
-  serviços nesse processo não executam as tarefas enfileiradas.
-* Serviços chamados de dentro de uma tarefa enfileirada não executam as próprias
-  tarefas.
-* A fila fica em memória: não há persistência nem novas tentativas.
+* When you call a service inside a step of another one, propagate the error.
+  Ignoring it makes Ecto raise `RuntimeError`.
+* The `run/2` of a nested service runs before the outer service commits. Use
+  `enqueue/2` for anything that depends on the commit.
+* If an exception interrupts the pipeline and the process stays alive, the next
+  services in that process do not run their enqueued tasks.
+* Services called from inside an enqueued task do not run their own tasks.
+* The queue lives in memory: there is no persistence and there are no retries.
 
-## Skill para o Claude
+## Claude skill
 
-A biblioteca traz uma skill do Claude Code com instalação, API, exemplos, testes
-e solução de problemas em `skills/skeleton-service-lib`. Na raiz da sua
-aplicação, depois de `mix deps.get`:
+The library ships a Claude Code skill covering installation, API, examples,
+testing and troubleshooting in `skills/skeleton-service-lib`. From the root of
+your application, after `mix deps.get`:
 
 ```sh
 mkdir -p .claude/skills
-# link simbólico: acompanha as atualizações da dependência
+# symbolic link: follows the dependency's updates
 ln -s ../../deps/skeleton_service/skills/skeleton-service-lib .claude/skills/skeleton-service-lib
-# ou, se preferir, uma cópia (refaça a cada atualização)
+# or, if you prefer, a copy (redo it on every update)
 cp -R deps/skeleton_service/skills/skeleton-service-lib .claude/skills/
 ```
 
-Use uma das duas opções. A skill vem na dependência por `github:`; a versão 3.1.0
-do Hex não a inclui.
+Use one of the two options. The skill comes with the `github:` dependency; the
+3.1.0 release on Hex does not include it.
 
-## Desenvolvimento
+## Development
 
-É necessário um PostgreSQL local. A conexão pode ser ajustada com
-`POSTGRES_HOST`, `POSTGRES_USERNAME` e `POSTGRES_PASSWORD`.
+You need a local PostgreSQL. The connection can be adjusted with
+`POSTGRES_HOST`, `POSTGRES_USERNAME` and `POSTGRES_PASSWORD`.
 
 ```sh
 mix deps.get
@@ -212,6 +213,6 @@ mix test
 mix docs
 ```
 
-## Licença
+## License
 
-MIT. Veja [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

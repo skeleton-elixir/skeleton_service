@@ -1,9 +1,11 @@
-# Exemplos
+[English](examples.md) | [Português (Brasil)](examples.pt-BR.md)
 
-Usam `App.Service` (ver `SKILL.md`) e um schema `App.Accounts.User` com os
-campos `name` e `email`.
+# Examples
 
-## Atualização
+They use `App.Service` (see [SKILL.md](../SKILL.md)) and an `App.Accounts.User`
+schema with the `name` and `email` fields.
+
+## Update
 
 ```elixir
 # lib/app/accounts/user_update.ex
@@ -30,9 +32,9 @@ defmodule App.Accounts.UserUpdate do
 end
 ```
 
-O campo da struct é `:user`, por isso a etapa se chama `:updated_user`.
+The struct field is `:user`, which is why the step is called `:updated_user`.
 
-## Serviço que chama outro
+## A service that calls another one
 
 ```elixir
 # lib/app/accounts/user_register.ex
@@ -47,7 +49,7 @@ defmodule App.Accounts.UserRegister do
     service
     |> begin_transaction()
     |> run(:user, &insert_user/1)
-    # o {:error, changeset} do serviço interno é propagado
+    # the inner service's {:error, changeset} is propagated
     |> run(:named_user, &name_user/1)
     |> commit_transaction()
     |> enqueue(fn service -> send(self(), {:registered, service.named_user.id}) end)
@@ -67,9 +69,9 @@ defmodule App.Accounts.UserRegister do
 end
 ```
 
-Se `UserUpdate` falhar, o usuário inserido também é desfeito.
+If `UserUpdate` fails, the inserted user is rolled back too.
 
-## Contexto
+## Context
 
 ```elixir
 # lib/app/accounts.ex
@@ -84,11 +86,11 @@ defmodule App.Accounts do
 end
 ```
 
-## Testes
+## Testing
 
-Nada especial é necessário: a fila é por processo e as tarefas rodam de forma
-síncrona dentro do `return/2`, então `assert_received` funciona logo depois da
-chamada. Use o `Ecto.Adapters.SQL.Sandbox` (o `DataCase` do Phoenix serve).
+Nothing special is needed: the queue is per process and the tasks run
+synchronously inside `return/2`, so `assert_received` works right after the call.
+Use `Ecto.Adapters.SQL.Sandbox` (Phoenix's `DataCase` works).
 
 ```elixir
 # test/app/accounts/user_register_test.exs
@@ -97,14 +99,14 @@ defmodule App.Accounts.UserRegisterTest do
 
   alias App.Accounts
 
-  test "registra o usuário e executa a tarefa" do
+  test "registers the user and runs the task" do
     assert {:ok, user} = Accounts.register_user(%{email: "a@example.com", name: "Ana"})
     assert user.name == "Ana"
     assert_received {:registered, id}
     assert id == user.id
   end
 
-  test "erro no serviço interno desfaz tudo e descarta a tarefa" do
+  test "an error in the inner service rolls everything back and discards the task" do
     assert {:error, changeset} = Accounts.register_user(%{email: "a@example.com"})
     assert changeset.errors[:name]
     refute_received {:registered, _}

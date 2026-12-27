@@ -1,14 +1,17 @@
-Não lançado
-------
-#### Alterações
-* Documentação em português (`@moduledoc`, `@doc`, `@spec`) e README reescrito, com as limitações conhecidas da fila de tarefas
-* Skill do Claude em `skills/skeleton-service-lib`, incluída no pacote
-* Configuração de `mix docs`
-* `config/config.exs` usa `import Config`
-* Dependências do `mix.lock` atualizadas para compilar no Elixir 1.20
-* `.tool-versions` e `Dockerfile` atualizados (Elixir 1.20, OTP 29)
+[English](CHANGELOG.md) | [Português (Brasil)](CHANGELOG.pt-BR.md)
 
-Sem mudanças de comportamento ou de API pública.
+Unreleased
+------
+#### Changes
+* English documentation (`@moduledoc`, `@doc`, `@spec`) and rewritten README, including the known limitations of the task queue
+* Brazilian Portuguese versions of the README, changelog and skill (`*.pt-BR.md`)
+* Claude skill in `skills/skeleton-service-lib`, included in the package
+* `mix docs` configuration
+* `config/config.exs` uses `import Config`
+* `mix.lock` dependencies updated to compile on Elixir 1.20
+* `.tool-versions` and `Dockerfile` updated (Elixir 1.20, OTP 29)
+
+No behaviour or public API changes.
 
 3.1.0
 ------
