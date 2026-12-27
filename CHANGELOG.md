@@ -1,3 +1,14 @@
+Não lançado
+------
+#### Alterações
+* Documentação em português (`@moduledoc`, `@doc`, `@spec`) e README reescrito, com as limitações conhecidas da fila de tarefas
+* Configuração de `mix docs`
+* `config/config.exs` usa `import Config`
+* Dependências do `mix.lock` atualizadas para compilar no Elixir 1.20
+* `.tool-versions` e `Dockerfile` atualizados (Elixir 1.20, OTP 29)
+
+Sem mudanças de comportamento ou de API pública.
+
 3.1.0
 ------
 #### Changes

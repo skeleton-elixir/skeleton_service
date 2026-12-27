@@ -19,6 +19,7 @@ defmodule SkeletonService.MixProject do
       source_url: @source_url,
       maintainers: @maintainers,
       description: description(),
+      docs: docs(),
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps()
@@ -44,7 +45,7 @@ defmodule SkeletonService.MixProject do
 
   defp description() do
     "O Skeleton Service é um facilitador para criação de serviços em sua aplicação.
-    Um serviço nada mais é do que uma ação ou evento que sua aplicaçao executa, por exemplo:
+    Um serviço nada mais é do que uma ação ou evento que sua aplicação executa, por exemplo:
     criar uma conta de usuário, atualizar perfil, login, logout etc."
   end
 
@@ -60,6 +61,14 @@ defmodule SkeletonService.MixProject do
         "GitHub" => @source_url,
         "Changelog" => "#{@source_url}/blob/master/CHANGELOG.md"
       }
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      extras: ["README.md", "CHANGELOG.md", "LICENSE"],
+      source_ref: "master"
     ]
   end
 
