@@ -1,3 +1,18 @@
+[English](CHANGELOG.md) | [Português (Brasil)](CHANGELOG.pt-BR.md)
+
+Unreleased
+------
+#### Changes
+* English documentation (`@moduledoc`, `@doc`, `@spec`) and rewritten README, including the known limitations of the task queue
+* Brazilian Portuguese versions of the README, changelog and skill (`*.pt-BR.md`)
+* Claude skill in `skills/skeleton-service-lib`, included in the package
+* `mix docs` configuration
+* `config/config.exs` uses `import Config`
+* `mix.lock` dependencies updated to compile on Elixir 1.20
+* `.tool-versions` and `Dockerfile` updated (Elixir 1.20, OTP 29)
+
+No behaviour or public API changes.
+
 3.1.0
 ------
 #### Changes

@@ -19,6 +19,7 @@ defmodule SkeletonService.MixProject do
       source_url: @source_url,
       maintainers: @maintainers,
       description: description(),
+      docs: docs(),
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps()
@@ -43,9 +44,9 @@ defmodule SkeletonService.MixProject do
   end
 
   defp description() do
-    "O Skeleton Service é um facilitador para criação de serviços em sua aplicação.
-    Um serviço nada mais é do que uma ação ou evento que sua aplicaçao executa, por exemplo:
-    criar uma conta de usuário, atualizar perfil, login, logout etc."
+    "Skeleton Service helps you write the services of your application.
+    A service is an action or event that your application performs, for example:
+    creating a user account, updating a profile, logging in, logging out, etc."
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/skeleton/app"]
@@ -55,11 +56,26 @@ defmodule SkeletonService.MixProject do
     [
       maintainers: @maintainers,
       licenses: ["MIT"],
-      files: ~w(lib CHANGELOG.md LICENSE mix.exs README.md),
+      files:
+        ~w(lib skills CHANGELOG.md CHANGELOG.pt-BR.md LICENSE mix.exs README.md README.pt-BR.md),
       links: %{
         "GitHub" => @source_url,
         "Changelog" => "#{@source_url}/blob/master/CHANGELOG.md"
       }
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      extras: [
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE",
+        {"README.pt-BR.md", title: "Skeleton Service (Português)"},
+        {"CHANGELOG.pt-BR.md", title: "CHANGELOG (Português)"}
+      ],
+      source_ref: "master"
     ]
   end
 

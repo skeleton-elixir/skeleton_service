@@ -1,32 +1,48 @@
-# Sobre o Skeleton Service
+[English](README.md) | [Português (Brasil)](README.pt-BR.md)
 
-O Skeleton Service é um facilitador para criação de serviços em sua aplicação.
-Um serviço nada mais é do que uma ação ou evento que sua aplicaçao executa, por exemplo: criar uma conta de usuário,
-atualizar perfil, login, logout etc.
+# Skeleton Service
 
-## Instalação e configuração
+Skeleton Service helps you write the services of your application.
+A service is an action or event that the application performs: creating a user
+account, updating a profile, logging in or out, and so on.
+
+Each service is a pipeline on top of `Ecto.Multi`: the database steps run in a
+transaction and the side effects run after it.
+
+```
+begin_transaction → run/3 ... → commit_transaction → run/2 · enqueue/2 → return
+                    └─ inside the transaction ─┘     └ only on success ┘
+```
+
+## Installation
 
 ```elixir
 # mix.exs
-
 def deps do
   [
-    {:skeleton_service, "~> 3.1.0"}
+    {:skeleton_service, "~> 3.1"}
+    # or, straight from the default branch:
+    # {:skeleton_service, github: "skeleton-elixir/skeleton_service"}
   ]
 end
 ```
 
+The application needs an Ecto repository and the database driver (for example,
+`postgrex`).
+
+## Configuration
+
 ```elixir
 # config/config.exs
-
-config :skeleton_service, repo: App.Repo # Default repo
+config :skeleton_service, repo: App.Repo # default repository
 ```
+
+Optionally, create a base module with what all your services share:
 
 ```elixir
 # lib/app/service.ex
-
 defmodule App.Service do
-  import App.Service
+  import Skeleton.Service, only: [run: 3]
 
   defmacro __using__(opts) do
     quote do
@@ -39,24 +55,22 @@ defmodule App.Service do
     end
   end
 
-  # You can create your own service functions
-  def my_custom_function(multi) do
-    run(multi, :info, fn _service ->
-      {:ok, "INFO"}
-    end)
+  # Reusable steps
+  def add_info(multi) do
+    run(multi, :info, fn _service -> {:ok, "INFO"} end)
   end
 end
 ```
 
-## Criando os serviços
+## Writing services
 
 ```elixir
-# lib/app/accounts/user/user_create.ex
-
+# lib/app/accounts/user_create.ex
 defmodule App.Accounts.UserCreate do
   use App.Service
 
-  alias App.User.Accounts
+  alias App.Accounts
+  alias App.Accounts.User
 
   defstruct params: %{}
 
@@ -65,45 +79,33 @@ defmodule App.Accounts.UserCreate do
     |> begin_transaction()
     |> run(:changeset, &changeset/1)
     |> run(:user, &create_user/1)
-    |> my_custom_function()
+    |> add_info()
     |> commit_transaction()
-    |> run(&send_confirmation_code/1)
+    |> enqueue(&send_confirmation_code/1)
     |> return(:user)
   end
 
-  # Changeset
-
   defp changeset(service) do
     changeset =
-      %Accounts.User{}
-      |> cast(service.params, [:email])
+      %User{}
+      |> cast(service.params, [:name, :email])
       |> validate_required([:email])
 
     {:ok, changeset}
   end
 
-  # Create user
-
-  defp create_user(service) do
-    Repo.insert(service.changeset)
-  end
-
-  # Send confirmation code
+  defp create_user(service), do: Repo.insert(service.changeset)
 
   defp send_confirmation_code(service) do
     Accounts.send_user_confirmation_code(service.user)
   end
 end
-
 ```
 
 ```elixir
-# lib/app/accounts/user/user_update.ex
-
+# lib/app/accounts/user_update.ex
 defmodule App.Accounts.UserUpdate do
-  use App.Service, repo: App.Repo # Override the default Repo
-
-  alias App.Accounts
+  use App.Service, repo: App.Repo # overrides the default repository
 
   @enforce_keys [:user, :params]
   defstruct user: nil, params: nil
@@ -113,11 +115,9 @@ defmodule App.Accounts.UserUpdate do
     |> begin_transaction()
     |> run(:changeset, &changeset/1)
     |> run(:updated_user, &update_user/1)
-    |> commit_transaction()
+    |> commit_transaction(timeout: 30_000)
     |> return(:updated_user)
   end
-
-  # Changeset
 
   defp changeset(service) do
     changeset =
@@ -128,54 +128,91 @@ defmodule App.Accounts.UserUpdate do
     {:ok, changeset}
   end
 
-  # Update User
-
-  defp update_user(service) do
-    Repo.update(service.changeset)
-  end
+  defp update_user(service), do: Repo.update(service.changeset)
 end
 ```
 
-## Criando o contexto
+## Exposing them through the context
 
 ```elixir
-# lib/app/accounts/accounts.ex
-
+# lib/app/accounts.ex
 defmodule App.Accounts do
-  alias App.Accounts
+  alias App.Accounts.{UserCreate, UserUpdate}
 
   def create_user(params) do
-    %Accounts.UserCreate{
-      params: params
-    }
-    |> Accounts.UserCreate.perform()
+    UserCreate.perform(%UserCreate{params: params})
   end
 
   def update_user(user, params) do
-    %Accounts.UserUpdate{
-      user: user,
-      params: params
-    }
-    |> Accounts.UserUpdate.perform()
+    UserUpdate.perform(%UserUpdate{user: user, params: params})
   end
 
   def send_user_confirmation_code(user) do
-    %UserSendConfirmationCode{
-      user: user
-    }
-    |> UserSendConfirmationCode.perform()
+    # send the email here
+    {:ok, user}
   end
 end
 ```
 
-## Exemplos de chamada dos serviços
-
 ```elixir
-App.Accounts.create_user(%{
-  email: "email@example.com"
-})
-
-App.Accounts.update_user(user, %{
-  name: "Updated name"
-})
+{:ok, user} = App.Accounts.create_user(%{email: "email@example.com"})
+{:ok, user} = App.Accounts.update_user(user, %{name: "New name"})
+{:error, changeset} = App.Accounts.create_user(%{})
 ```
+
+## Pipeline reference
+
+| Function | Where it runs | What it does |
+| --- | --- | --- |
+| `begin_transaction(service)` | before | Turns the struct into an `Ecto.Multi` |
+| `run(multi, name, fun)` | in the transaction | `fun` returns `{:ok, v}` or `{:error, reason}` |
+| `commit_transaction(multi, opts \\ [])` | transaction | `repo.transaction(multi, opts)` |
+| `run(result, fun)` | after the commit | Runs right away; the return value is ignored |
+| `enqueue(result, fun)` | in the outermost `return` | Defers the execution |
+| `return(result, name)` | end | `{:ok, service[name]}` or `{:error, value}` |
+
+Step functions receive a map with the struct fields and the previous results.
+Step names cannot repeat the struct fields.
+
+## Caveats and limitations
+
+* When you call a service inside a step of another one, propagate the error.
+  Ignoring it makes Ecto raise `RuntimeError`.
+* The `run/2` of a nested service runs before the outer service commits. Use
+  `enqueue/2` for anything that depends on the commit.
+* If an exception interrupts the pipeline and the process stays alive, the next
+  services in that process do not run their enqueued tasks.
+* Services called from inside an enqueued task do not run their own tasks.
+* The queue lives in memory: there is no persistence and there are no retries.
+
+## Claude skill
+
+The library ships a Claude Code skill covering installation, API, examples,
+testing and troubleshooting in `skills/skeleton-service-lib`. From the root of
+your application, after `mix deps.get`:
+
+```sh
+mkdir -p .claude/skills
+# symbolic link: follows the dependency's updates
+ln -s ../../deps/skeleton_service/skills/skeleton-service-lib .claude/skills/skeleton-service-lib
+# or, if you prefer, a copy (redo it on every update)
+cp -R deps/skeleton_service/skills/skeleton-service-lib .claude/skills/
+```
+
+Use one of the two options. The skill comes with the `github:` dependency; the
+3.1.0 release on Hex does not include it.
+
+## Development
+
+You need a local PostgreSQL. The connection can be adjusted with
+`POSTGRES_HOST`, `POSTGRES_USERNAME` and `POSTGRES_PASSWORD`.
+
+```sh
+mix deps.get
+mix test
+mix docs
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

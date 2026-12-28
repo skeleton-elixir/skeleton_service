@@ -1,4 +1,4 @@
-use Mix.Config
+import Config
 
 config :skeleton_service, ecto_repos: [Skeleton.App.Repo]
 
